@@ -3,6 +3,7 @@ import { arrayMove } from "@dnd-kit/sortable"
 
 import type {
   ContainerRecord,
+  FieldItem,
   ItemRecord,
   SchemaItem,
   SchemaSection,
@@ -236,4 +237,104 @@ export function get_section_container_id(sectionId: string) {
 
 export function get_nested_container_id(itemId: string) {
   return `container:${itemId}`
+}
+
+export function append_item_to_section(
+  sections: SchemaSection[],
+  sectionId: string,
+  item: SchemaItem
+): SchemaSection[] {
+  return sections.map((section) =>
+    section.id === sectionId
+      ? {
+          ...section,
+          items: [...section.items, item],
+        }
+      : section
+  )
+}
+
+export function find_field_by_id(sections: SchemaSection[], fieldId: string): FieldItem | null {
+  for (const section of sections) {
+    const match = find_field_in_items(section.items, fieldId)
+    if (match) {
+      return match
+    }
+  }
+
+  return null
+}
+
+function find_field_in_items(items: SchemaItem[], fieldId: string): FieldItem | null {
+  for (const item of items) {
+    if (item.kind === "field" && item.id === fieldId) {
+      return item
+    }
+
+    if (item.kind === "nested") {
+      const nestedMatch = find_field_in_items(item.items, fieldId)
+      if (nestedMatch) {
+        return nestedMatch
+      }
+    }
+  }
+
+  return null
+}
+
+export function update_field_by_id(
+  sections: SchemaSection[],
+  fieldId: string,
+  updater: (field: FieldItem) => FieldItem
+): SchemaSection[] {
+  return sections.map((section) => ({
+    ...section,
+    items: update_field_in_items(section.items, fieldId, updater),
+  }))
+}
+
+function update_field_in_items(
+  items: SchemaItem[],
+  fieldId: string,
+  updater: (field: FieldItem) => FieldItem
+): SchemaItem[] {
+  return items.map((item) => {
+    if (item.kind === "field") {
+      return item.id === fieldId ? updater(item) : item
+    }
+
+    return {
+      ...item,
+      items: update_field_in_items(item.items, fieldId, updater),
+    }
+  })
+}
+
+export function remove_item_by_id(sections: SchemaSection[], itemId: string): SchemaSection[] {
+  return sections.map((section) => ({
+    ...section,
+    items: remove_item_in_items(section.items, itemId),
+  }))
+}
+
+function remove_item_in_items(items: SchemaItem[], itemId: string): SchemaItem[] {
+  const nextItems: SchemaItem[] = []
+
+  for (const item of items) {
+    if (item.id === itemId) {
+      continue
+    }
+
+    if (item.kind === "nested") {
+      nextItems.push({
+        ...item,
+        items: remove_item_in_items(item.items, itemId),
+      })
+      continue
+    }
+
+    nextItems.push(item)
+  }
+
+  return nextItems
 }

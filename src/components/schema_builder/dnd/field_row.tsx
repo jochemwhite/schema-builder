@@ -1,38 +1,14 @@
 "use client"
 
-import { Edit, FileText, ImageIcon, Trash2, Type } from "lucide-react"
+import { Edit, Trash2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import type { DragHandleProps, FieldItem, FieldType } from "@/utils/schema/schema_builder_types"
+import { get_field_icon, get_field_type_color, get_field_type_label } from "@/utils/schema/field_types"
+import type { DragHandleProps, FieldItem } from "@/utils/schema/schema_builder_types"
 
 import { DragHandle } from "./drag_handle"
-
-const field_styles: Record<
-  FieldType,
-  {
-    icon: typeof Type
-    iconBox: string
-    tag: string
-  }
-> = {
-  Text: {
-    icon: Type,
-    iconBox: "bg-sky-100 text-sky-700",
-    tag: "text-sky-300",
-  },
-  Image: {
-    icon: ImageIcon,
-    iconBox: "bg-rose-100 text-rose-700",
-    tag: "text-rose-300",
-  },
-  "Rich Text": {
-    icon: FileText,
-    iconBox: "bg-indigo-100 text-indigo-700",
-    tag: "text-indigo-300",
-  },
-}
 
 export function FieldRow({
   field,
@@ -47,8 +23,10 @@ export function FieldRow({
   onDelete?: () => void
   isSaving?: boolean
 }) {
-  const styles = field_styles[field.fieldType]
-  const Icon = styles.icon
+  const fieldTypeLabel = get_field_type_label(field.databaseType)
+  const fieldTypeColor = get_field_type_color(field.databaseType)
+  const fieldTypeIcon = get_field_icon(field.databaseType)
+  const showActions = Boolean(onEdit || onDelete)
 
   return (
     <div className="group rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 transition-colors hover:border-white/20 hover:bg-white/[0.04] hover:shadow-sm">
@@ -58,10 +36,8 @@ export function FieldRow({
             <DragHandle {...dragHandle} />
           </div>
 
-          <div
-            className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-lg", styles.iconBox)}
-          >
-            <Icon className="size-5" />
+          <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-lg", fieldTypeColor)}>
+            {fieldTypeIcon}
           </div>
 
           <div className="min-w-0 flex-1">
@@ -77,7 +53,7 @@ export function FieldRow({
               ) : null}
             </div>
             <div className="mt-0.5 flex items-center gap-2">
-              <span className={cn("text-xs", styles.tag)}>{field.fieldType}</span>
+              <span className="text-xs text-slate-300">{fieldTypeLabel}</span>
               {field.defaultValue ? (
                 <>
                   <span className="text-xs text-slate-600">-</span>
@@ -88,28 +64,30 @@ export function FieldRow({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={isSaving || !onEdit}
-            onClick={onEdit}
-            className="h-8 w-8 rounded-lg text-slate-400 hover:bg-white/[0.08] hover:text-white"
-          >
-            <Edit className="size-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={isSaving || !onDelete}
-            onClick={onDelete}
-            className="h-8 w-8 rounded-lg text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"
-          >
-            <Trash2 className="size-3.5" />
-          </Button>
-        </div>
+        {showActions ? (
+          <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={isSaving || !onEdit}
+              onClick={onEdit}
+              className="h-8 w-8 rounded-lg text-slate-400 hover:bg-white/[0.08] hover:text-white"
+            >
+              <Edit className="size-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={isSaving || !onDelete}
+              onClick={onDelete}
+              className="h-8 w-8 rounded-lg text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"
+            >
+              <Trash2 className="size-3.5" />
+            </Button>
+          </div>
+        ) : null}
       </div>
     </div>
   )

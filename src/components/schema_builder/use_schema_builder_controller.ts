@@ -19,20 +19,32 @@ import {
 import type { ActionResponse } from "@/types/actions"
 import type { Schema as CmsSchema } from "@/types/cms"
 import type { SchemaSavePayload } from "@/types/schema_builder"
+import { get_field_type_label } from "@/utils/schema/field_types"
 import {
   clone_schema_document,
   map_schema_to_document,
   serialize_schema_document,
 } from "@/utils/schema/schema_builder_mapper"
-import type { SchemaDocument, SchemaSection } from "@/utils/schema/schema_builder_types"
+import type {
+  FieldItem,
+  NestedSectionItem,
+  SchemaDocument,
+  SchemaSection,
+} from "@/utils/schema/schema_builder_types"
 import {
+  append_item_to_section,
+  find_field_by_id,
   flatten_schema,
   get_blocked_container_ids,
   move_item_between_containers,
   move_item_within_container,
   move_section,
+  remove_item_by_id,
   toggle_nested_section,
+  update_field_by_id,
 } from "@/utils/schema/schema_builder_utils"
+import type { FieldSheetValues } from "./field_sheet"
+import type { SectionDialogValues } from "./section_dialog"
 
 type UseSchemaBuilderControllerProps = {
   initialDocument: SchemaDocument
@@ -56,6 +68,39 @@ export function useSchemaBuilderController({
   )
   const [saveError, setSaveError] = useState<string | null>(null)
   const [isSaving, startSaveTransition] = useTransition()
+  const [fieldSheetState, setFieldSheetState] = useState<{
+    open: boolean
+    mode: "add" | "edit"
+    targetSectionId: string | null
+    editingFieldId: string | null
+    values: FieldSheetValues
+  }>({
+    open: false,
+    mode: "add",
+    targetSectionId: null,
+    editingFieldId: null,
+    values: create_empty_field_values(),
+  })
+  const [sectionDialogState, setSectionDialogState] = useState<{
+    open: boolean
+    mode: "create" | "edit"
+    editingSectionId: string | null
+    values: SectionDialogValues
+  }>({
+    open: false,
+    mode: "create",
+    editingSectionId: null,
+    values: create_empty_section_values(),
+  })
+  const [sectionDeleteState, setSectionDeleteState] = useState<{
+    open: boolean
+    sectionId: string | null
+    sectionTitle: string
+  }>({
+    open: false,
+    sectionId: null,
+    sectionTitle: "",
+  })
 
   const lastOverId = useRef<UniqueIdentifier | null>(null)
   const recentlyMovedToNewContainer = useRef(false)
@@ -421,37 +466,104 @@ export function useSchemaBuilderController({
     }
   }
 
-  function handle_add_section() {
-    const nextNumber = sections.length + 1
-    const nextSection: SchemaSection = {
-      id: `section-custom-${nextNumber}`,
-      title: `Section ${nextNumber}`,
-      description: "",
-      schemaId: schemaDocument.id,
-      items: [
-        {
-          id: `field-custom-${nextNumber}-title`,
-          kind: "field",
-          label: `Section_${nextNumber}_Title`,
-          databaseType: "text",
-          fieldKey: `Section_${nextNumber}_Title`,
-          fieldType: "Text",
-          required: false,
-          settings: null,
-          validation: "",
-          defaultValue: "",
-          collectionId: null,
-          schemaSectionId: `section-custom-${nextNumber}`,
-          parentFieldId: null,
-        },
-      ],
+  function handle_open_create_section_dialog() {
+    setSectionDialogState({
+      open: true,
+      mode: "create",
+      editingSectionId: null,
+      values: create_empty_section_values(),
+    })
+  }
+
+  function handle_open_edit_section_dialog(sectionId: string) {
+    const targetSection = sections.find((section) => section.id === sectionId)
+    if (!targetSection) {
+      return
+    }
+
+    setSectionDialogState({
+      open: true,
+      mode: "edit",
+      editingSectionId: sectionId,
+      values: {
+        title: targetSection.title,
+        description: targetSection.description ?? "",
+      },
+    })
+  }
+
+  function handle_close_section_dialog() {
+    setSectionDialogState((current) => ({
+      ...current,
+      open: false,
+    }))
+  }
+
+  function handle_submit_section_dialog(values: SectionDialogValues) {
+    if (sectionDialogState.mode === "create") {
+      const nextSection: SchemaSection = {
+        id: create_item_id("section"),
+        title: values.title,
+        description: values.description,
+        schemaId: schemaDocument.id,
+        items: [],
+      }
+
+      setSchemaDocument((currentDocument) => ({
+        ...currentDocument,
+        sections: [...currentDocument.sections, nextSection],
+      }))
+      setSelectedSectionId(nextSection.id)
+      handle_close_section_dialog()
+      return
+    }
+
+    if (!sectionDialogState.editingSectionId) {
+      return
     }
 
     setSchemaDocument((currentDocument) => ({
       ...currentDocument,
-      sections: [...currentDocument.sections, nextSection],
+      sections: currentDocument.sections.map((section) =>
+        section.id === sectionDialogState.editingSectionId
+          ? {
+              ...section,
+              title: values.title,
+              description: values.description,
+            }
+          : section
+      ),
     }))
-    setSelectedSectionId(nextSection.id)
+    handle_close_section_dialog()
+  }
+
+  function handle_request_delete_section(sectionId: string) {
+    const targetSection = sections.find((section) => section.id === sectionId)
+    if (!targetSection) {
+      return
+    }
+
+    setSectionDeleteState({
+      open: true,
+      sectionId,
+      sectionTitle: targetSection.title,
+    })
+  }
+
+  function handle_close_delete_section_dialog() {
+    setSectionDeleteState((current) => ({
+      ...current,
+      open: false,
+    }))
+  }
+
+  function handle_confirm_delete_section() {
+    if (!sectionDeleteState.sectionId) {
+      return
+    }
+
+    handle_delete_section(sectionDeleteState.sectionId)
+    handle_close_delete_section_dialog()
   }
 
   function handle_toggle_nested_section(itemId: string) {
@@ -461,20 +573,177 @@ export function useSchemaBuilderController({
     }))
   }
 
+  function handle_delete_field(fieldId: string) {
+    setSchemaDocument((currentDocument) => ({
+      ...currentDocument,
+      sections: remove_item_by_id(currentDocument.sections, fieldId),
+    }))
+
+    if (fieldSheetState.mode === "edit" && fieldSheetState.editingFieldId === fieldId) {
+      handle_close_field_sheet()
+    }
+  }
+
+  // Open the sheet in "add" mode for a specific section.
+  function handle_open_add_field_sheet(sectionId: string) {
+    setFieldSheetState({
+      open: true,
+      mode: "add",
+      targetSectionId: sectionId,
+      editingFieldId: null,
+      values: create_empty_field_values(),
+    })
+  }
+
+  // Open the sheet prefilled from an existing field in "edit" mode.
+  function handle_open_edit_field_sheet(fieldId: string) {
+    const field = find_field_by_id(sections, fieldId)
+    if (!field) {
+      return
+    }
+
+    setFieldSheetState({
+      open: true,
+      mode: "edit",
+      targetSectionId: field.schemaSectionId,
+      editingFieldId: field.id,
+      values: {
+        label: field.label,
+        fieldKey: field.fieldKey,
+        databaseType: field.databaseType,
+        required: field.required,
+        defaultValue: field.defaultValue ?? "",
+        validation: field.validation ?? "",
+        settings: field.settings ?? null,
+        collectionId: field.collectionId ?? null,
+      },
+    })
+  }
+
+  function handle_close_field_sheet() {
+    setFieldSheetState((current) => ({
+      ...current,
+      open: false,
+    }))
+  }
+
+  // Apply add/edit form values to local schema state.
+  function handle_submit_field_sheet(values: FieldSheetValues) {
+    if (!values.databaseType) {
+      return
+    }
+
+    if (fieldSheetState.mode === "add") {
+      const targetSectionId = fieldSheetState.targetSectionId
+      if (!targetSectionId) {
+        return
+      }
+
+      const newItemId = create_item_id(values.databaseType)
+      const normalizedFieldKey = values.fieldKey.trim() || to_field_key(values.label)
+      const displayFieldType = get_field_type_label(values.databaseType)
+
+      const newItem: FieldItem | NestedSectionItem =
+        values.databaseType === "section"
+          ? {
+              id: newItemId,
+              kind: "nested",
+              label: values.label,
+              databaseType: values.databaseType,
+              fieldKey: normalizedFieldKey,
+              required: values.required,
+              settings: values.settings ?? null,
+              validation: values.validation,
+              defaultValue: values.defaultValue,
+              collectionId: values.collectionId,
+              schemaSectionId: targetSectionId,
+              parentFieldId: null,
+              open: true,
+              items: [],
+            }
+          : {
+              id: newItemId,
+              kind: "field",
+              label: values.label,
+              databaseType: values.databaseType,
+              fieldKey: normalizedFieldKey,
+              fieldType: displayFieldType,
+              required: values.required,
+              settings: values.settings ?? null,
+              validation: values.validation,
+              defaultValue: values.defaultValue,
+              collectionId: values.collectionId,
+              schemaSectionId: targetSectionId,
+              parentFieldId: null,
+            }
+
+      setSchemaDocument((currentDocument) => ({
+        ...currentDocument,
+        sections: append_item_to_section(currentDocument.sections, targetSectionId, newItem),
+      }))
+      handle_close_field_sheet()
+      return
+    }
+
+    const editingFieldId = fieldSheetState.editingFieldId
+    if (!editingFieldId) {
+      return
+    }
+
+    const normalizedFieldKey = values.fieldKey.trim() || to_field_key(values.label)
+    const displayFieldType = get_field_type_label(values.databaseType)
+
+    setSchemaDocument((currentDocument) => ({
+      ...currentDocument,
+      sections: update_field_by_id(currentDocument.sections, editingFieldId, (field) => ({
+        ...field,
+        label: values.label,
+        fieldKey: normalizedFieldKey,
+        databaseType: values.databaseType,
+        fieldType: displayFieldType,
+        required: values.required,
+        defaultValue: values.defaultValue,
+        validation: values.validation,
+        settings: values.settings ?? null,
+        collectionId: values.collectionId,
+      })),
+    }))
+    handle_close_field_sheet()
+  }
+
   return {
     activeItem,
     activeSection,
     collision_detection,
-    handle_add_section,
+    handle_close_delete_section_dialog,
+    handle_close_section_dialog,
+    handle_confirm_delete_section,
     handle_delete_section,
+    handle_delete_field,
     handle_drag_cancel,
     handle_drag_end,
     handle_drag_over,
     handle_drag_start,
+    handle_open_add_field_sheet,
+    handle_open_create_section_dialog,
+    handle_open_edit_section_dialog,
+    handle_open_edit_field_sheet,
+    handle_request_delete_section,
     handle_reset,
     handle_save,
+    handle_close_field_sheet,
+    handle_submit_section_dialog,
+    handle_submit_field_sheet,
     handle_toggle_nested_section,
     hasChanges,
+    fieldSheetMode: fieldSheetState.mode,
+    fieldSheetOpen: fieldSheetState.open,
+    fieldSheetValues: fieldSheetState.values,
+    sectionDeleteOpen: sectionDeleteState.open,
+    sectionDeleteTitle: sectionDeleteState.sectionTitle,
+    sectionDialogMode: sectionDialogState.mode,
+    sectionDialogOpen: sectionDialogState.open,
+    sectionDialogValues: sectionDialogState.values,
     isConnectedSchema,
     isSaving,
     saveError,
@@ -522,4 +791,52 @@ function get_event_client_y(event: Event | null) {
   }
 
   return null
+}
+
+function create_empty_field_values(): FieldSheetValues {
+  return {
+    label: "",
+    fieldKey: "",
+    databaseType: "",
+    required: false,
+    defaultValue: "",
+    validation: "",
+    settings: null,
+    collectionId: null,
+  }
+}
+
+function create_empty_section_values(): SectionDialogValues {
+  return {
+    title: "",
+    description: "",
+  }
+}
+
+function create_item_id(type: string) {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID()
+  }
+
+  return create_fallback_uuid(type)
+}
+
+function to_field_key(value: string) {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+}
+
+function create_fallback_uuid(seed: string) {
+  const normalizedSeed = seed.replace(/[^a-z0-9]/gi, "").toLowerCase()
+  const timeHex = Date.now().toString(16).padStart(12, "0").slice(-12)
+  const randomHex = Math.random().toString(16).replace(".", "").padEnd(16, "0").slice(0, 16)
+  const seedHex = normalizedSeed.padEnd(8, "0").slice(0, 8)
+
+  return `${seedHex}-${randomHex.slice(0, 4)}-4${randomHex.slice(4, 7)}-a${randomHex.slice(
+    7,
+    10
+  )}-${timeHex}`
 }

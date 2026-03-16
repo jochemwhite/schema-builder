@@ -40,12 +40,48 @@ export async function updateSchemaStructure(
   }
 
   try {
+    const currentSections = schemaResponse.data.cms_schema_sections ?? [];
+    const currentSectionIds = new Set(currentSections.map((section) => section.id));
+    const submittedSectionIds = new Set(payload.sections.map((section) => section.id));
+    const sectionsToDelete = currentSections.filter((section) => !submittedSectionIds.has(section.id));
+
+    const currentFields = (schemaResponse.data.cms_schema_sections ?? []).flatMap(
+      (section) => section.cms_schema_fields ?? []
+    );
+    const currentFieldIds = new Set(currentFields.map((field) => field.id));
+    const submittedFieldIds = new Set(payload.fields.map((field) => field.id));
+    const fieldsToDelete = currentFields.filter((field) => !submittedFieldIds.has(field.id));
+    const sortedFieldsToDelete = sort_fields_for_deletion(fieldsToDelete, currentFields);
+
+    for (const field of sortedFieldsToDelete) {
+      const { error } = await supabaseAdmin.from("cms_schema_fields").delete().eq("id", field.id);
+
+      if (error) {
+        console.error("Error deleting schema field:", error);
+        return { success: false, error: error.message };
+      }
+    }
+
     for (const section of payload.sections) {
-      const { error } = await supabaseAdmin
-        .from("cms_schema_sections")
-        .update({ order: section.order })
-        .eq("id", section.id)
-        .eq("schema_id", schemaId);
+      const sectionValues = {
+        order: section.order,
+        name: section.name,
+        description: section.description,
+      };
+
+      const { error } = currentSectionIds.has(section.id)
+        ? await supabaseAdmin
+            .from("cms_schema_sections")
+            .update(sectionValues)
+            .eq("id", section.id)
+            .eq("schema_id", schemaId)
+        : await supabaseAdmin
+            .from("cms_schema_sections")
+            .insert({
+              id: section.id,
+              schema_id: schemaId,
+              ...sectionValues,
+            });
 
       if (error) {
         console.error("Error updating schema section:", error);
@@ -54,17 +90,47 @@ export async function updateSchemaStructure(
     }
 
     for (const field of payload.fields) {
-      const { error } = await supabaseAdmin
-        .from("cms_schema_fields")
-        .update({
-          order: field.order,
-          parent_field_id: field.parentFieldId,
-          schema_section_id: field.schemaSectionId,
-        })
-        .eq("id", field.id);
+      const fieldValues = {
+        name: field.name,
+        field_key: field.fieldKey,
+        type: field.type,
+        required: field.required,
+        default_value: field.defaultValue,
+        validation: field.validation,
+        settings: field.settings,
+        collection_id: field.collectionId,
+        order: field.order,
+        parent_field_id: field.parentFieldId,
+        schema_section_id: field.schemaSectionId,
+      };
+
+      const { error } = currentFieldIds.has(field.id)
+        ? await supabaseAdmin
+            .from("cms_schema_fields")
+            .update(fieldValues)
+            .eq("id", field.id)
+        : await supabaseAdmin
+            .from("cms_schema_fields")
+            .insert({
+              id: field.id,
+              ...fieldValues,
+            });
 
       if (error) {
         console.error("Error updating schema field:", error);
+        return { success: false, error: error.message };
+      }
+    }
+
+    for (const section of sectionsToDelete) {
+      const { error } = await supabaseAdmin
+        .from("cms_schema_sections")
+        .delete()
+        .eq("id", section.id)
+        .eq("schema_id", schemaId);
+
+      if (error) {
+        console.error("Error deleting schema section:", error);
         return { success: false, error: error.message };
       }
     }
@@ -221,14 +287,9 @@ function validate_schema_payload(
   schema: Schema,
   payload: SchemaSavePayload
 ): { success: true } | { success: false; error: string } {
-  const sections = schema.cms_schema_sections ?? [];
-  const currentSectionIds = new Set(sections.map((section) => section.id));
-  const currentFields = sections.flatMap((section) => section.cms_schema_fields ?? []);
-  const currentFieldIds = new Set(currentFields.map((field) => field.id));
-  const nestedSectionFieldIds = new Set(
-    currentFields.filter((field) => field.type === "section").map((field) => field.id)
-  );
-  const sectionIdByFieldId = new Map(currentFields.map((field) => [field.id, field.schema_section_id]));
+  const submittedSectionIds = new Set(payload.sections.map((section) => section.id));
+  const nestedSectionFieldIds = new Set<string>();
+  const sectionIdByFieldId = new Map<string, string>();
 
   if (!has_unique_ids(payload.sections.map((section) => section.id))) {
     return { success: false, error: "Duplicate section IDs were submitted." };
@@ -238,29 +299,32 @@ function validate_schema_payload(
     return { success: false, error: "Duplicate field IDs were submitted." };
   }
 
-  if (payload.sections.length !== currentSectionIds.size) {
-    return { success: false, error: "The submitted section list does not match this schema." };
-  }
-
-  if (payload.fields.length !== currentFieldIds.size) {
-    return { success: false, error: "The submitted field list does not match this schema." };
-  }
-
   for (const section of payload.sections) {
-    if (!currentSectionIds.has(section.id)) {
-      return { success: false, error: "One or more sections do not belong to this schema." };
+    if (!section.name.trim()) {
+      return { success: false, error: "A section was submitted without a name." };
     }
   }
 
   for (const field of payload.fields) {
-    if (!currentFieldIds.has(field.id)) {
-      return { success: false, error: "One or more fields do not belong to this schema." };
-    }
-
-    if (!currentSectionIds.has(field.schemaSectionId)) {
+    if (!submittedSectionIds.has(field.schemaSectionId)) {
       return { success: false, error: "A field was assigned to an invalid section." };
     }
 
+    if (!field.name.trim()) {
+      return { success: false, error: "A field was submitted without a name." };
+    }
+
+    if (!field.fieldKey.trim()) {
+      return { success: false, error: "A field was submitted without a field key." };
+    }
+
+    sectionIdByFieldId.set(field.id, field.schemaSectionId);
+    if (field.type === "section") {
+      nestedSectionFieldIds.add(field.id);
+    }
+  }
+
+  for (const field of payload.fields) {
     if (!field.parentFieldId) {
       continue;
     }
@@ -301,4 +365,42 @@ function validate_schema_payload(
 
 function has_unique_ids(ids: string[]) {
   return new Set(ids).size === ids.length;
+}
+
+function sort_fields_for_deletion(
+  fieldsToDelete: Array<{ id: string }>,
+  allCurrentFields: Array<{ id: string; parent_field_id?: string | null }>
+) {
+  const parentById = new Map(
+    allCurrentFields.map((field) => [field.id, field.parent_field_id ?? null])
+  );
+
+  return [...fieldsToDelete].sort((left, right) => {
+    const leftDepth = get_field_depth(left.id, parentById);
+    const rightDepth = get_field_depth(right.id, parentById);
+    return rightDepth - leftDepth;
+  });
+}
+
+function get_field_depth(fieldId: string, parentById: Map<string, string | null>) {
+  let depth = 0;
+  let currentId: string | null = fieldId;
+  const visited = new Set<string>();
+
+  while (currentId) {
+    if (visited.has(currentId)) {
+      break;
+    }
+
+    visited.add(currentId);
+    const parentId = parentById.get(currentId) ?? null;
+    if (!parentId) {
+      break;
+    }
+
+    depth += 1;
+    currentId = parentId;
+  }
+
+  return depth;
 }

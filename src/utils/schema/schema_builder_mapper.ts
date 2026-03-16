@@ -108,6 +108,8 @@ export function serialize_schema_document(document: SchemaDocument): SchemaSaveP
     sections: document.sections.map((section, index) => ({
       id: section.id,
       order: index,
+      name: section.title,
+      description: section.description ?? null,
     })),
     fields,
   }
@@ -126,6 +128,14 @@ function collect_section_fields(
       order: orderRef.current++,
       schemaSectionId,
       parentFieldId,
+      name: item.label,
+      fieldKey: item.fieldKey,
+      type: item.databaseType,
+      required: item.required,
+      defaultValue: item.defaultValue ?? null,
+      validation: item.validation ?? null,
+      settings: item.settings ?? null,
+      collectionId: item.collectionId ?? null,
     })
 
     if (item.kind === "nested") {

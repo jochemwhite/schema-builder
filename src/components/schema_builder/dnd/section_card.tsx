@@ -2,7 +2,7 @@
 
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, PencilLine, Trash2 } from "lucide-react"
+import { GripVertical, PencilLine, Plus, Trash2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -14,17 +14,27 @@ import { ContainerSurface } from "./container_surface"
 import { SortableSchemaItem } from "./sortable_schema_item"
 
 export function SectionCard({
+  canAddField = true,
   canDelete = true,
   section,
   isSelected,
+  onAddField,
   onDelete,
+  onDeleteField,
+  onEdit,
+  onEditField,
   onSelect,
   onToggleNestedSection,
 }: {
+  canAddField?: boolean
   canDelete?: boolean
   section: SchemaSection
   isSelected: boolean
+  onAddField: (sectionId: string) => void
   onDelete: (sectionId: string) => void
+  onDeleteField: (fieldId: string) => void
+  onEdit: (sectionId: string) => void
+  onEditField: (fieldId: string) => void
   onSelect: (sectionId: string) => void
   onToggleNestedSection: (itemId: string) => void
 }) {
@@ -84,7 +94,7 @@ export function SectionCard({
             className="rounded-xl text-slate-300 hover:bg-white/[0.08] hover:text-white"
             onClick={(event) => {
               event.stopPropagation()
-              onSelect(section.id)
+              onEdit(section.id)
             }}
           >
             <PencilLine className="size-4" />
@@ -110,10 +120,28 @@ export function SectionCard({
             <SortableSchemaItem
               key={item.id}
               item={item}
+              onDeleteField={onDeleteField}
+              onEditField={onEditField}
               onToggleNestedSection={onToggleNestedSection}
             />
           ))}
         </ContainerSurface>
+        <div className="mt-3 flex justify-start">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!canAddField}
+            className="h-9 rounded-lg border-white/12 bg-white/[0.02] text-white hover:bg-white/[0.08]"
+            onClick={(event) => {
+              event.stopPropagation()
+              onAddField(section.id)
+            }}
+          >
+            <Plus className="mr-1.5 size-3.5" />
+            Add Field
+          </Button>
+        </div>
       </div>
     </section>
   )

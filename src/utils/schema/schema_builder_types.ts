@@ -2,7 +2,7 @@
 
 import type { useSortable } from "@dnd-kit/sortable"
 
-export type FieldType = "Text" | "Image" | "Rich Text"
+export type FieldType = string
 
 type SchemaItemBase = {
   id: string

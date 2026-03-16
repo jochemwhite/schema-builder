@@ -14,10 +14,14 @@ import { FieldRow } from "./field_row"
 import { NestedSectionRow } from "./nested_section_row"
 
 export function SortableSchemaItem({
+  onDeleteField,
   item,
+  onEditField,
   onToggleNestedSection,
 }: {
+  onDeleteField: (fieldId: string) => void
   item: SchemaItem
+  onEditField: (fieldId: string) => void
   onToggleNestedSection: (itemId: string) => void
 }) {
   const {
@@ -52,6 +56,8 @@ export function SortableSchemaItem({
             listeners,
             setActivatorNodeRef,
           }}
+          onDelete={() => onDeleteField(item.id)}
+          onEdit={() => onEditField(item.id)}
         />
       ) : (
         <>
@@ -82,6 +88,8 @@ export function SortableSchemaItem({
                   <SortableSchemaItem
                     key={nestedItem.id}
                     item={nestedItem}
+                    onDeleteField={onDeleteField}
+                    onEditField={onEditField}
                     onToggleNestedSection={onToggleNestedSection}
                   />
                 ))}
