@@ -30,7 +30,7 @@ export function ContainerSurface({
       <div
         ref={setNodeRef}
         className={cn(
-          "space-y-3 rounded-[22px] border p-5 transition-colors",
+          "flex flex-col gap-3 rounded-[22px] border p-5 transition-colors",
           depth === 0
             ? "border-white/8 bg-black/10"
             : "border-sky-500/20 bg-sky-500/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",

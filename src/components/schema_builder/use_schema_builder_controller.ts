@@ -267,7 +267,32 @@ export function useSchemaBuilderController({
       overRect: event.over.rect,
     })
 
-    if (!target || sourceContainerId === target.targetContainerId) {
+    if (!target) {
+      return
+    }
+
+    // Keep same-container sorting live to avoid snap-like jumps on drop.
+    if (sourceContainerId === target.targetContainerId) {
+      const sourceContainer = containers.get(sourceContainerId)
+      if (!sourceContainer) {
+        return
+      }
+
+      const currentIndex = sourceContainer.itemIds.indexOf(activeId)
+      const targetIndex = target.targetIndex
+      if (currentIndex < 0 || currentIndex === targetIndex) {
+        return
+      }
+
+      setSchemaDocument((currentDocument) => ({
+        ...currentDocument,
+        sections: move_item_within_container(
+          currentDocument.sections,
+          sourceContainerId,
+          currentIndex,
+          targetIndex
+        ),
+      }))
       return
     }
 
