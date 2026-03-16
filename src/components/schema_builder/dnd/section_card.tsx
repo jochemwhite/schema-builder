@@ -7,11 +7,11 @@ import { GripVertical, PencilLine, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import type { SchemaSection } from "@/utils/schema/schema_builder_types"
+import { count_items_deep, get_section_container_id } from "@/utils/schema/schema_builder_utils"
 
 import { ContainerSurface } from "./container_surface"
 import { SortableSchemaItem } from "./sortable_schema_item"
-import type { SchemaSection } from "./schema_builder_types"
-import { count_items_deep, get_section_container_id } from "./schema_builder_utils"
 
 export function SectionCard({
   canDelete = true,
@@ -51,7 +51,7 @@ export function SectionCard({
         transition,
       }}
       className={cn(
-        "rounded-[26px] border bg-white/[0.055] p-5 shadow-[0_22px_60px_rgba(0,0,0,0.35)] transition-colors sm:p-6",
+        " border rounded-lg bg-white/[0.055] p-5 shadow-[0_22px_60px_rgba(0,0,0,0.35)] transition-colors sm:p-6",
         isSelected ? "border-white/80" : "border-white/8",
         isDragging && "opacity-55"
       )}

@@ -3,9 +3,8 @@
 import { GripVertical } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
-
-import type { SchemaSection } from "./schema_builder_types"
-import { count_items_deep } from "./schema_builder_utils"
+import type { SchemaSection } from "@/utils/schema/schema_builder_types"
+import { count_items_deep } from "@/utils/schema/schema_builder_utils"
 
 export function SectionDragPreview({ section }: { section: SchemaSection }) {
   return (

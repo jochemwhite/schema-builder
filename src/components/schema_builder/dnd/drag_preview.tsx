@@ -2,7 +2,7 @@
 
 import { FieldRow } from "./field_row"
 import { NestedSectionRow } from "./nested_section_row"
-import type { SchemaItem } from "./schema_builder_types"
+import type { SchemaItem } from "@/utils/schema/schema_builder_types"
 
 export function DragPreview({ item }: { item: SchemaItem }) {
   return (

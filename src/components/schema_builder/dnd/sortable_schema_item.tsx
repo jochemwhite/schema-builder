@@ -6,12 +6,12 @@ import { FolderOpen } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
+import type { SchemaItem } from "@/utils/schema/schema_builder_types"
+import { count_items_deep, get_nested_container_id } from "@/utils/schema/schema_builder_utils"
 
 import { ContainerSurface } from "./container_surface"
 import { FieldRow } from "./field_row"
 import { NestedSectionRow } from "./nested_section_row"
-import type { SchemaItem } from "./schema_builder_types"
-import { count_items_deep, get_nested_container_id } from "./schema_builder_utils"
 
 export function SortableSchemaItem({
   item,

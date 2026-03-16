@@ -2,7 +2,7 @@
 
 import { GripVertical } from "lucide-react"
 
-import type { DragHandleProps } from "./schema_builder_types"
+import type { DragHandleProps } from "@/utils/schema/schema_builder_types"
 
 export function DragHandle({ attributes, listeners, setActivatorNodeRef }: DragHandleProps) {
   return (

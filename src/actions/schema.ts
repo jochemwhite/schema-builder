@@ -129,6 +129,10 @@ async function fetch_schema_by_id(
       .single();
 
     if (error) {
+      if (is_schema_lookup_not_found_error(error)) {
+        return { success: false, error: "Schema not found." };
+      }
+
       console.error("Error fetching schema:", error);
       return { success: false, error: error.message };
     }
@@ -142,9 +146,43 @@ async function fetch_schema_by_id(
       data: normalize_schema(data as SupabaseSchemaWithRelations),
     };
   } catch (error) {
+    if (is_schema_lookup_not_found_error(error)) {
+      return { success: false, error: "Schema not found." };
+    }
+
     console.error("Unexpected error fetching schema:", error);
     return { success: false, error: "An unexpected error occurred." };
   }
+}
+
+function is_schema_lookup_not_found_error(error: unknown) {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+
+  const dbError = error as {
+    code?: string | null;
+    message?: string | null;
+  };
+
+  const errorCode = dbError.code ?? "";
+  const errorMessage = dbError.message?.toLowerCase() ?? "";
+
+  // `22P02` is an invalid UUID cast error. For route param lookup this effectively means "not found".
+  if (errorCode === "22P02") {
+    return true;
+  }
+
+  // Supabase/PostgREST no-row responses for `.single()`.
+  if (errorCode === "PGRST116") {
+    return true;
+  }
+
+  if (errorMessage.includes("multiple (or no) rows returned")) {
+    return true;
+  }
+
+  return false;
 }
 
 function normalize_schema(schema: SupabaseSchemaWithRelations): Schema {

@@ -3,10 +3,10 @@
 import { ChevronDown, ChevronRight, FolderOpen } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import type { DragHandleProps, NestedSectionItem } from "@/utils/schema/schema_builder_types"
+import { count_items_deep } from "@/utils/schema/schema_builder_utils"
 
 import { DragHandle } from "./drag_handle"
-import type { DragHandleProps, NestedSectionItem } from "./schema_builder_types"
-import { count_items_deep } from "./schema_builder_utils"
 
 export function NestedSectionRow({
   item,

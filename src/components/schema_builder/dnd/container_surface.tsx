@@ -4,8 +4,7 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { useDroppable } from "@dnd-kit/core"
 
 import { cn } from "@/lib/utils"
-
-import type { SchemaItem } from "./schema_builder_types"
+import type { SchemaItem } from "@/utils/schema/schema_builder_types"
 
 export function ContainerSurface({
   containerId,
